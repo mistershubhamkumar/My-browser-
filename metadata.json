@@ -1,0 +1,6 @@
+{
+  "name": "Shubham Browser",
+  "description": "Liquid Glass Android browser with multi-tab WebView, privacy tools, offline ML Kit Hindi video subtitles and voice dubbing, download manager, QR scanner, bookmarks, and history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
