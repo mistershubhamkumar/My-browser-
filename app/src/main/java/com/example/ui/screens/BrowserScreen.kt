@@ -364,7 +364,12 @@ fun BrowserScreen(
                 prefs = prefs,
                 modifier = Modifier
                     .align(subtitleAlignment)
-                    .padding(top = 18.dp, bottom = 78.dp)
+                    .padding(
+                        start = 10.dp,
+                        end = if (translationState.isPanelVisible) 10.dp else 80.dp,
+                        top = 12.dp,
+                        bottom = 22.dp
+                    )
             )
 
             // Floating AI Video Translator Panel

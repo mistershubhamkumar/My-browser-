@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settings.BrowserPreferences
@@ -89,63 +91,47 @@ fun LiveSubtitleOverlay(
         }
         val bgColor = Color.Black.copy(alpha = prefs.subtitleBgOpacity.coerceIn(0.2f, 0.95f))
 
-        Box(
+        val cleanLine = state.currentTranslatedText.ifBlank {
+            state.currentSourceText.ifBlank { state.statusMessage }
+        }.replace(Regex("\\s+"), " ").trim()
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center
+                .widthIn(max = 600.dp)
+                .clip(RoundedCornerShape(50))
+                .background(bgColor)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
+            val dotColor = when (state.status) {
+                TranslatorStatus.ACTIVE -> StatusSuccess
+                TranslatorStatus.PREPARING_MODEL -> StatusWarning
+                TranslatorStatus.ERROR -> StatusError
+                else -> MaterialTheme.colorScheme.outline
+            }
+            Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+            Text(
+                text = cleanLine,
+                color = textColor,
+                fontSize = prefs.subtitleFontSizeSp.coerceIn(12f, 18f).sp,
+                lineHeight = (prefs.subtitleFontSizeSp.coerceIn(12f, 18f) * 1.18f).sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .widthIn(max = 560.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(bgColor)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val dotColor = when (state.status) {
-                        TranslatorStatus.ACTIVE -> StatusSuccess
-                        TranslatorStatus.PREPARING_MODEL -> StatusWarning
-                        TranslatorStatus.ERROR -> StatusError
-                        else -> MaterialTheme.colorScheme.outline
-                    }
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
-                    Text(
-                        text = if (state.lastLatencyMs > 0) {
-                            "${state.mode.label} • ${SupportedLanguages.labelForCode(state.targetLangCode)} • ${state.lastLatencyMs} ms"
-                        } else {
-                            "${state.mode.label} • ${SupportedLanguages.labelForCode(state.targetLangCode)}"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.78f)
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                val mainLine = state.currentTranslatedText.ifBlank {
-                    state.currentSourceText.ifBlank { state.statusMessage }
-                }
+                    .weight(1f)
+                    .basicMarquee(iterations = Int.MAX_VALUE)
+            )
+            if (state.lastLatencyMs > 0) {
                 Text(
-                    text = mainLine,
-                    color = textColor,
-                    fontSize = prefs.subtitleFontSizeSp.coerceIn(12f, 28f).sp,
-                    lineHeight = (prefs.subtitleFontSizeSp * 1.32f).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center
+                    text = "${state.lastLatencyMs}ms",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.65f),
+                    maxLines = 1
                 )
-                if (state.currentTranslatedText.isNotBlank() && state.currentSourceText.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = state.currentSourceText,
-                        color = Color.White.copy(alpha = 0.68f),
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2
-                    )
-                }
             }
         }
     }

@@ -74,36 +74,54 @@ object PageInspector {
      */
     const val JS_POLL_CAPTIONS = """
         (function() {
-            var out = [];
+            var picked = '';
             try {
-                document.querySelectorAll('video').forEach(function(v) {
-                    if (v.textTracks) {
-                        for (var i = 0; i < v.textTracks.length; i++) {
-                            var track = v.textTracks[i];
-                            if (track && track.activeCues && track.activeCues.length > 0) {
-                                for (var j = 0; j < track.activeCues.length; j++) {
-                                    var c = track.activeCues[j];
-                                    if (c && c.text) out.push(String(c.text).replace(/<[^>]+>/g, ' ').trim());
-                                }
-                            }
+                var videos = document.querySelectorAll('video');
+                for (var vIdx = 0; vIdx < videos.length && !picked; vIdx++) {
+                    var tracks = videos[vIdx].textTracks;
+                    if (!tracks || tracks.length === 0) continue;
+                    var bestTrack = null;
+                    for (var i = 0; i < tracks.length; i++) {
+                        var t = tracks[i];
+                        if (!t || !t.activeCues || t.activeCues.length === 0) continue;
+                        var lang = (t.language || '').toLowerCase();
+                        if (t.mode === 'showing' && (lang === '' || lang.indexOf('en') === 0)) {
+                            bestTrack = t;
+                            break;
+                        }
+                        if (!bestTrack && t.mode === 'showing') {
+                            bestTrack = t;
+                        }
+                        if (!bestTrack && lang.indexOf('en') === 0) {
+                            bestTrack = t;
+                        }
+                        if (!bestTrack) {
+                            bestTrack = t;
                         }
                     }
-                });
+                    if (bestTrack && bestTrack.activeCues && bestTrack.activeCues.length > 0) {
+                        var lastCue = bestTrack.activeCues[bestTrack.activeCues.length - 1];
+                        if (lastCue && lastCue.text) {
+                            picked = String(lastCue.text).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+                        }
+                    }
+                }
             } catch(e) {}
-            if (out.length === 0) {
+            if (!picked) {
                 var selectors = ['.ytp-caption-segment', '.caption-window', '.vjs-text-track-display', '.jw-text-track-display', '[data-purpose="captions-cue-text"]'];
                 for (var s = 0; s < selectors.length; s++) {
                     var nodes = document.querySelectorAll(selectors[s]);
                     if (nodes && nodes.length > 0) {
-                        nodes.forEach(function(n) {
-                            var tx = (n.innerText || '').trim();
-                            if (tx.length > 1) out.push(tx);
-                        });
-                        if (out.length > 0) break;
+                        var lastNode = nodes[nodes.length - 1];
+                        var tx = (lastNode.innerText || '').replace(/\s+/g, ' ').trim();
+                        if (tx.length > 1) {
+                            picked = tx;
+                            break;
+                        }
                     }
                 }
             }
-            return out.join(' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+            return picked.slice(0, 110);
         })();
     """
 }
