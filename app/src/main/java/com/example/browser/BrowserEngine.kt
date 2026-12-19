@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
@@ -54,6 +55,15 @@ object BrowserEngine {
     const val DESKTOP_USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+    private fun buildMobileChromeUa(context: Context): String {
+        val raw = WebSettings.getDefaultUserAgent(context)
+        // Strip "; wv" and "Version/x.x " so HTML5 video platforms enable inline playback
+        return raw
+            .replace("; wv", "")
+            .replace(Regex("Version/\\d+\\.\\d+\\s+"), "")
+            .trim()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun applySettings(
         webView: WebView,
@@ -61,12 +71,14 @@ object BrowserEngine {
         isDesktopMode: Boolean,
         isIncognito: Boolean
     ) {
-        val defaultUa = WebSettings.getDefaultUserAgent(webView.context)
+        val mobileUa = buildMobileChromeUa(webView.context)
         webView.settings.apply {
             javaScriptEnabled = prefs.javaScriptEnabled
             javaScriptCanOpenWindowsAutomatically = !prefs.blockPopups
-            setSupportMultipleWindows(prefs.blockPopups)
-            domStorageEnabled = !isIncognito
+            // Keep false so in-page video play clicks & player modals aren't swallowed
+            setSupportMultipleWindows(false)
+            // Keep DOM storage enabled so HTML5 video players (YouTube/Vimeo/HLS) can initialize properly
+            domStorageEnabled = true
             databaseEnabled = !isIncognito
             loadsImagesAutomatically = true
             useWideViewPort = true
@@ -78,7 +90,7 @@ object BrowserEngine {
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             cacheMode = if (isIncognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
-            userAgentString = if (isDesktopMode) DESKTOP_USER_AGENT else defaultUa
+            userAgentString = if (isDesktopMode) DESKTOP_USER_AGENT else mobileUa
             allowFileAccess = false
             allowContentAccess = true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -86,7 +98,7 @@ object BrowserEngine {
             }
         }
         val cookieManager = CookieManager.getInstance()
-        cookieManager.setAcceptCookie(!isIncognito)
+        cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, !isIncognito && prefs.thirdPartyCookies)
     }
 
@@ -99,7 +111,8 @@ object BrowserEngine {
         callbacks: BrowserCallbacks
     ): WebView {
         return WebView(context).apply {
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            // Use an opaque background so Chromium's hardware video surface renders real moving frames
+            setBackgroundColor(Color.parseColor("#0B0F1A"))
             isVerticalScrollBarEnabled = true
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
@@ -116,10 +129,21 @@ object BrowserEngine {
                 ): WebResourceResponse? {
                     val prefs = prefsProvider()
                     if (prefs.trackingProtection && request != null && !request.isForMainFrame) {
+                        val url = request.url?.toString().orEmpty()
                         val host = request.url?.host
-                        if (TrackingBlocker.isTrackerUrl(host)) {
+                        if (!TrackingBlocker.isVideoCriticalUrl(url) && TrackingBlocker.isTrackerUrl(host)) {
                             callbacks.onTrackerBlocked(tabId)
-                            return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                            return WebResourceResponse(
+                                "text/plain",
+                                "UTF-8",
+                                204,
+                                "No Content",
+                                mapOf(
+                                    "Access-Control-Allow-Origin" to "*",
+                                    "Cache-Control" to "no-store"
+                                ),
+                                ByteArrayInputStream(ByteArray(0))
+                            )
                         }
                     }
                     return super.shouldInterceptRequest(view, request)
@@ -159,6 +183,11 @@ object BrowserEngine {
                     val safeUrl = url.orEmpty()
                     val safeTitle = view?.title.orEmpty()
                     callbacks.onPageFinished(tabId, safeUrl, safeTitle)
+                    // Ensure HTML5 videos play inline properly without being forced to poster/fullscreen
+                    view?.evaluateJavascript(
+                        "(function(){document.querySelectorAll('video').forEach(function(v){v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');});})();",
+                        null
+                    )
                     if (!isIncognito && safeUrl.startsWith("http")) {
                         callbacks.onHistoryRecord(safeTitle, safeUrl)
                     }
@@ -198,6 +227,11 @@ object BrowserEngine {
             }
 
             webChromeClient = object : WebChromeClient() {
+                override fun getDefaultVideoPoster(): Bitmap {
+                    // Return clean minimal bitmap so Android doesn't freeze a generic grey poster over video
+                    return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                }
+
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     super.onProgressChanged(view, newProgress)
                     callbacks.onProgressChanged(tabId, newProgress)

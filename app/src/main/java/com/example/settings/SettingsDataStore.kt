@@ -51,7 +51,7 @@ data class BrowserPreferences(
     // Privacy & Security
     val trackingProtection: Boolean = true,
     val blockPopups: Boolean = true,
-    val thirdPartyCookies: Boolean = false,
+    val thirdPartyCookies: Boolean = true,
     val safeBrowsing: Boolean = true,
     val clearHistoryOnExit: Boolean = false,
     val allowCameraGlobal: Boolean = true,
@@ -139,7 +139,7 @@ class SettingsDataStore(private val context: Context) {
             weatherCity = p[Keys.WEATHER_CITY] ?: "",
             trackingProtection = p[Keys.TRACKING_PROTECTION] ?: true,
             blockPopups = p[Keys.BLOCK_POPUPS] ?: true,
-            thirdPartyCookies = p[Keys.THIRD_PARTY_COOKIES] ?: false,
+            thirdPartyCookies = p[Keys.THIRD_PARTY_COOKIES] ?: true,
             safeBrowsing = p[Keys.SAFE_BROWSING] ?: true,
             clearHistoryOnExit = p[Keys.CLEAR_ON_EXIT] ?: false,
             allowCameraGlobal = p[Keys.ALLOW_CAMERA] ?: true,

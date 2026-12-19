@@ -9,9 +9,13 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.ValueCallback
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,7 +24,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -98,6 +101,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
         enableEdgeToEdge()
         handleIncomingIntent(intent)
 
@@ -269,13 +273,25 @@ fun ShubhamBrowserApp(
             customWallpaperUri = prefs.customWallpaperUri,
             isIncognito = activeTab.isIncognito
         ) {
+            // Toggle immersive system bars during HTML5 fullscreen video
+            LaunchedEffect(customVideoView != null) {
+                val activity = context as? ComponentActivity ?: return@LaunchedEffect
+                val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (customVideoView != null) {
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.statusBars)
             ) {
-                Crossfade(targetState = currentScreen, label = "screen_switch") { screen ->
-                    when (screen) {
+                // Direct switch avoids Crossfade graphicsLayer alpha wrapper over WebView hardware video surface
+                when (currentScreen) {
                         AppScreen.BROWSER -> {
                             if (activeTab.isHome) {
                                 HomeScreen(
@@ -436,7 +452,6 @@ fun ShubhamBrowserApp(
                             onBack = { viewModel.navigateTo(AppScreen.BROWSER) }
                         )
                     }
-                }
 
                 // Liquid Glass Bottom Navigation Bar (hidden during QR scan & fullscreen)
                 val showBottomBar = !isFullScreenUi && currentScreen != AppScreen.QR_SCANNER && customVideoView == null

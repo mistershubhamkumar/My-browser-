@@ -9,17 +9,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * Curated local tracker/analytics domain blocker applied inside WebViewClient.shouldInterceptRequest.
+ * Skips video/streaming/player endpoints so HTML5 video playback never stalls on a poster image.
  */
 object TrackingBlocker {
     private val blockedHosts = setOf(
-        "doubleclick.net",
-        "googleadservices.com",
-        "googlesyndication.com",
-        "googletagmanager.com",
-        "google-analytics.com",
-        "analytics.google.com",
-        "facebook.net",
-        "connect.facebook.net",
         "scorecardresearch.com",
         "quantserve.com",
         "taboola.com",
@@ -36,8 +29,22 @@ object TrackingBlocker {
         "ads-twitter.com",
         "analytics.tiktok.com",
         "chartbeat.com",
-        "zedo.com"
+        "zedo.com",
+        "facebook.net",
+        "connect.facebook.net"
     )
+
+    fun isVideoCriticalUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        return lower.contains(".m3u8") ||
+            lower.contains(".mpd") ||
+            lower.contains(".mp4") ||
+            lower.contains(".webm") ||
+            lower.contains("googlevideo.com") ||
+            lower.contains("ytimg.com") ||
+            lower.contains("vimeocdn.com") ||
+            lower.contains("player.")
+    }
 
     fun isTrackerUrl(host: String?): Boolean {
         if (host.isNullOrBlank()) return false
